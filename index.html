@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Work Hours Tracker</title>
+
+<style>
+:root{
+--bg:#0f172a;
+--card:#1e293b;
+--accent:#22c55e;
+--text:#ffffff;
+}
+
+body{
+margin:0;
+font-family:system-ui;
+background:var(--bg);
+color:var(--text);
+padding:20px;
+}
+
+.container{
+max-width:420px;
+margin:auto;
+}
+
+.card{
+background:var(--card);
+padding:15px;
+border-radius:12px;
+margin-bottom:15px;
+}
+
+input{
+width:100%;
+padding:12px;
+border-radius:8px;
+border:none;
+margin-top:10px;
+font-size:16px;
+}
+
+button{
+width:100%;
+padding:12px;
+margin-top:10px;
+border:none;
+border-radius:8px;
+background:var(--accent);
+color:white;
+font-size:16px;
+cursor:pointer;
+}
+
+.progress{
+height:18px;
+background:#334155;
+border-radius:10px;
+margin-top:10px;
+}
+
+.progress-bar{
+height:18px;
+width:0%;
+background:var(--accent);
+border-radius:10px;
+}
+
+ul{
+list-style:none;
+padding:0;
+margin:0;
+}
+
+li{
+background:#334155;
+padding:10px;
+margin:6px 0;
+border-radius:8px;
+display:flex;
+justify-content:space-between;
+align-items:center;
+}
+
+.calendar{
+display:grid;
+grid-template-columns:repeat(7,1fr);
+gap:5px;
+}
+
+.day{
+background:#334155;
+padding:8px;
+border-radius:6px;
+text-align:center;
+font-size:12px;
+}
+
+canvas{
+background:white;
+border-radius:8px;
+}
+
+.small-btn{
+padding:5px 8px;
+margin-left:5px;
+font-size:12px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>Work Hours Tracker</h2>
+
+<div class="card">
+
+<label>Hours Worked Today</label>
+<input type="number" id="hours">
+
+<button onclick="addEntry()">Add Work</button>
+
+</div>
+
+<div class="card">
+
+<h4>Total Hours: <span id="totalHours">0</span></h4>
+<h4>Total Earnings: €<span id="totalMoney">0</span></h4>
+<h4>Remaining Hours: <span id="remainingHours">250</span></h4>
+
+<div class="progress">
+<div class="progress-bar" id="progress"></div>
+</div>
+
+</div>
+
+<div class="card">
+<h3>Daily History</h3>
+<ul id="history"></ul>
+<button onclick="exportExcel()">Export to Excel</button>
+</div>
+
+<div class="card">
+<h3>Calendar</h3>
+<div id="calendar" class="calendar"></div>
+</div>
+
+<div class="card">
+<h3>Monthly Earnings</h3>
+<canvas id="chart" height="200"></canvas>
+</div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+
+const rate=8
+const target=250
+
+let data=JSON.parse(localStorage.getItem("workData"))||[]
+
+function save(){
+localStorage.setItem("workData",JSON.stringify(data))
+}
+
+function addEntry(){
+
+let hours=parseFloat(document.getElementById("hours").value)
+if(!hours)return
+
+let date=new Date().toISOString().split("T")[0]
+
+data.push({date,hours,earn:hours*rate})
+
+save()
+
+document.getElementById("hours").value=""
+
+render()
+
+}
+
+function deleteEntry(i){
+data.splice(i,1)
+save()
+render()
+}
+
+function editEntry(i){
+
+let h=prompt("Edit hours",data[i].hours)
+
+if(h){
+data[i].hours=parseFloat(h)
+data[i].earn=h*rate
+save()
+render()
+}
+
+}
+
+function render(){
+
+let totalH=0
+let totalM=0
+
+let history=document.getElementById("history")
+history.innerHTML=""
+
+data.forEach((d,i)=>{
+
+totalH+=d.hours
+totalM+=d.earn
+
+let li=document.createElement("li")
+
+li.innerHTML=
+d.date+
+" "+d.hours+"h €"+d.earn+
+`<span>
+<button class="small-btn" onclick="editEntry(${i})">Edit</button>
+<button class="small-btn" onclick="deleteEntry(${i})">X</button>
+</span>`
+
+history.appendChild(li)
+
+})
+
+document.getElementById("totalHours").innerText=totalH
+document.getElementById("totalMoney").innerText=totalM.toFixed(2)
+document.getElementById("remainingHours").innerText=Math.max(0,target-totalH)
+
+document.getElementById("progress").style.width=(totalH/target*100)+"%"
+
+renderCalendar()
+renderChart()
+
+}
+
+function renderCalendar(){
+
+let cal=document.getElementById("calendar")
+cal.innerHTML=""
+
+for(let i=1;i<=31;i++){
+
+let div=document.createElement("div")
+div.className="day"
+
+let entry=data.find(d=>new Date(d.date).getDate()==i)
+
+div.innerHTML=i+(entry?("<br>"+entry.hours+"h"):"")
+
+cal.appendChild(div)
+
+}
+
+}
+
+function renderChart(){
+
+let months=Array(12).fill(0)
+
+data.forEach(d=>{
+let m=new Date(d.date).getMonth()
+months[m]+=d.earn
+})
+
+new Chart(document.getElementById("chart"),{
+
+type:"bar",
+data:{
+labels:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],
+datasets:[{
+label:"€ Earned",
+data:months
+}]
+}
+
+})
+
+}
+
+function exportExcel(){
+
+let csv="Date,Hours,Earnings\n"
+
+data.forEach(d=>{
+csv+=`${d.date},${d.hours},${d.earn}\n`
+})
+
+let blob=new Blob([csv])
+let a=document.createElement("a")
+
+a.href=URL.createObjectURL(blob)
+a.download="work-hours.csv"
+a.click()
+
+}
+
+function reminder(){
+
+if(Notification.permission==="granted"){
+
+new Notification("Work Tracker Reminder",{
+body:"Don't forget to log your work hours today!"
+})
+
+}
+
+}
+
+if("Notification" in window){
+
+Notification.requestPermission()
+
+setInterval(reminder,86400000)
+
+}
+
+render()
+
+</script>
+
+</body>
+</html>
